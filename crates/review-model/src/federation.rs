@@ -9,6 +9,28 @@ pub enum DocumentMode {
     Packaged,
 }
 
+impl DocumentMode {
+    /// The storage code of the mode in the document schema, in the order the schema declares
+    /// the variants.
+    #[must_use]
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Linked => 0,
+            Self::Packaged => 1,
+        }
+    }
+
+    /// The mode a storage code names; `None` for a code the schema does not declare.
+    #[must_use]
+    pub const fn from_code(code: u32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Linked),
+            1 => Some(Self::Packaged),
+            _ => None,
+        }
+    }
+}
+
 /// A length unit used to interpret source coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LengthUnit {
@@ -37,6 +59,34 @@ impl LengthUnit {
             Self::Kilometre => 1_000.0,
             Self::Foot => 0.3048,
             Self::Inch => 0.0254,
+        }
+    }
+
+    /// The storage code of the unit in the enum fields of the document schema, in the order the
+    /// schema declares the variants.
+    #[must_use]
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Metre => 0,
+            Self::Millimetre => 1,
+            Self::Centimetre => 2,
+            Self::Kilometre => 3,
+            Self::Foot => 4,
+            Self::Inch => 5,
+        }
+    }
+
+    /// The unit a storage code names; `None` for a code the schema does not declare.
+    #[must_use]
+    pub const fn from_code(code: u32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Metre),
+            1 => Some(Self::Millimetre),
+            2 => Some(Self::Centimetre),
+            3 => Some(Self::Kilometre),
+            4 => Some(Self::Foot),
+            5 => Some(Self::Inch),
+            _ => None,
         }
     }
 }
@@ -143,6 +193,111 @@ impl Placement {
     pub const fn scale(self) -> f64 {
         self.scale
     }
+
+    /// The placement's image of a point of the source, in source units: the point rotated by
+    /// the placement's quaternion around its origin, moved by its translation, with the source
+    /// unit scale applied. Project coordinates are in metres.
+    #[must_use]
+    pub fn transform_point(self, point: [f64; 3]) -> [f64; 3] {
+        let scaled = point.map(|value| value * self.scale);
+        let rotated = rotate_by(self.rotation, scaled);
+        [
+            rotated[0] + self.translation[0],
+            rotated[1] + self.translation[1],
+            rotated[2] + self.translation[2],
+        ]
+    }
+
+    /// The placement that results from applying the rigid transform of the unit quaternion
+    /// `rotation` and the translation `translation` (in project coordinates) over `self`: the
+    /// rotation composes with the placement's, the translation is rotated and added, the scale
+    /// is unchanged. Point-pair alignment builds its result this way.
+    ///
+    /// # Errors
+    ///
+    /// [`PlacementError`] when `translation` contains a non-finite value or `rotation` holds
+    /// non-finite components or has zero length.
+    pub fn apply_rigid(
+        self,
+        rotation: [f64; 4],
+        translation: [f64; 3],
+    ) -> Result<Self, PlacementError> {
+        if !translation.into_iter().all(f64::is_finite) {
+            return Err(PlacementError::NonFiniteTranslation);
+        }
+        if !rotation.into_iter().all(f64::is_finite) {
+            return Err(PlacementError::NonFiniteRotation);
+        }
+        let combined = compose_rotation(rotation, self.rotation);
+        let length = combined
+            .iter()
+            .fold(0.0_f64, |acc, value| acc.hypot(*value));
+        if !length.is_finite() || length == 0.0 {
+            return Err(PlacementError::InvalidRotation);
+        }
+        let rotated = rotate_by(rotation, self.translation);
+        Self::new(
+            [
+                rotated[0] + translation[0],
+                rotated[1] + translation[1],
+                rotated[2] + translation[2],
+            ],
+            combined.map(|value| value / length),
+            self.scale,
+        )
+    }
+
+    /// The placement with its scale multiplied by `factor`; a unit override rescales the
+    /// placement this way when the unit that interprets the source changes.
+    ///
+    /// # Errors
+    ///
+    /// [`PlacementError::InvalidScale`] when the product is not finite and positive.
+    pub fn rescaled(self, factor: f64) -> Result<Self, PlacementError> {
+        let scale = self.scale * factor;
+        if !scale.is_finite() || scale <= 0.0 {
+            return Err(PlacementError::InvalidScale);
+        }
+        Ok(Self {
+            translation: self.translation,
+            rotation: self.rotation,
+            scale,
+        })
+    }
+}
+
+/// The image of `point` rotated by the unit quaternion `rotation` in x, y, z, w order.
+#[must_use]
+pub fn rotate_by(rotation: [f64; 4], point: [f64; 3]) -> [f64; 3] {
+    // The cross products of the quaternion's vector part with the point, twice: v + w*t + u×t
+    // for t = 2(u×v), the standard unit-quaternion rotation.
+    let [ux, uy, uz, w] = rotation;
+    let [vx, vy, vz] = point;
+    let cross = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    let t = cross.map(|value| value * 2.0);
+    let cross2 = [
+        uy * t[2] - uz * t[1],
+        uz * t[0] - ux * t[2],
+        ux * t[1] - uy * t[0],
+    ];
+    [
+        vx + w * t[0] + cross2[0],
+        vy + w * t[1] + cross2[1],
+        vz + w * t[2] + cross2[2],
+    ]
+}
+
+/// The composition `outer` after `inner` of two quaternions in x, y, z, w order, not normalized.
+#[must_use]
+pub fn compose_rotation(outer: [f64; 4], inner: [f64; 4]) -> [f64; 4] {
+    let [ax, ay, az, aw] = outer;
+    let [bx, by, bz, bw] = inner;
+    [
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ]
 }
 
 /// A placement validation failure.
@@ -243,5 +398,76 @@ mod tests {
 
         assert_eq!(units.effective(), LengthUnit::Metre);
         assert_eq!(LengthUnit::Millimetre.metres_per_unit(), 0.001);
+    }
+
+    #[test]
+    fn unit_codes_round_trip_and_reject_unknown_codes() {
+        let units = [
+            LengthUnit::Metre,
+            LengthUnit::Millimetre,
+            LengthUnit::Centimetre,
+            LengthUnit::Kilometre,
+            LengthUnit::Foot,
+            LengthUnit::Inch,
+        ];
+        for unit in units {
+            assert_eq!(LengthUnit::from_code(unit.code()), Some(unit));
+        }
+        assert_eq!(LengthUnit::from_code(6), None);
+    }
+
+    #[test]
+    fn transform_point_applies_scale_rotation_and_translation() {
+        // A half turn about z (x, y, z, w order) of a source point at one on x, with the
+        // millimetre unit scale, then one metre up: −2 on x, 1 on z.
+        let placement = Placement::new([0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0], 2.0);
+        assert_eq!(
+            placement.ok().map(|p| p.transform_point([1.0, 0.0, 0.0])),
+            Some([-2.0, 0.0, 1.0])
+        );
+    }
+
+    #[test]
+    fn rigid_application_composes_rotation_and_moves_the_translation() {
+        let placement = Placement::new([1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], 1.0);
+        let fit = placement
+            .and_then(|p| p.apply_rigid([0.0, 0.0, 1.0, 0.0], [2.0, 0.0, 0.0]))
+            .ok();
+        // The fit's half turn about z moves the old translation to −x before its own
+        // translation is added; the scale is unchanged.
+        assert_eq!(
+            fit.map(|p| (p.translation(), p.rotation(), p.scale())),
+            Some(([1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], 1.0))
+        );
+        assert_eq!(
+            fit.map(|p| p.transform_point([0.0, 0.0, 0.0])),
+            Some([1.0, 0.0, 0.0])
+        );
+    }
+
+    #[test]
+    fn rescaling_rejects_factors_that_break_the_scale() {
+        let placement = Placement::new([1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], 2.0);
+        assert_eq!(
+            placement
+                .and_then(|p| p.rescaled(0.5))
+                .ok()
+                .map(|p| p.scale()),
+            Some(1.0)
+        );
+        assert_eq!(
+            placement
+                .and_then(|p| p.rescaled(-1.0))
+                .ok()
+                .map(|p| p.scale()),
+            None
+        );
+        assert_eq!(
+            placement
+                .and_then(|p| p.rescaled(f64::INFINITY))
+                .ok()
+                .map(|p| p.scale()),
+            None
+        );
     }
 }
