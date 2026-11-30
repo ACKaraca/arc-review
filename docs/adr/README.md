@@ -18,6 +18,7 @@ restated here.
 | [0006](0006-review-sessions-synchronize-state-not-geometry.md) | Live review sessions synchronize review state, not geometry | Accepted |
 | [0007](0007-mobile-is-a-fourth-target-of-the-same-engine.md) | Mobile is a fourth target of the same engine | Accepted |
 | [0008](0008-switch-back-requests-carry-identifiers-only.md) | Switch-back requests carry identifiers only | Accepted |
+| [0009](0009-merge-semantics.md) | Merge review data and partial models of one source | Proposed |
 
 ## Template
 
