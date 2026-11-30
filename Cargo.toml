@@ -1,0 +1,30 @@
+[workspace]
+members = ["crates/review-model"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+arc-base = { git = "https://github.com/ACKaraca/arc-core.git", rev = "2501bd5ec689c6b3218205899f5f84f02f828917" }
+arc-doc = { git = "https://github.com/ACKaraca/arc-core.git", rev = "2501bd5ec689c6b3218205899f5f84f02f828917" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
