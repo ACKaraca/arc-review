@@ -6,7 +6,9 @@ It reads source models and never edits them; review data lives in its own `.arcr
 
 ## Status and where to start
 
-Design phase: no code and no builds exist. Read in this order: [README.md](README.md),
+Implementation phase: the initial `review-model` document and federation foundations are in place;
+the application and remaining crates are not yet available. Read in this order:
+[README.md](README.md),
 [docs/product/vision.md](docs/product/vision.md), [docs/architecture/overview.md](docs/architecture/overview.md),
 [docs/architecture/domain-model.md](docs/architecture/domain-model.md), then the capability file of
 the area you work on under [docs/product/capabilities](docs/product/capabilities/README.md).
@@ -32,10 +34,9 @@ docs/  xtask/
 
 ## Commands
 
-No build exists yet. Once code lands, these apply:
-
 ```
 cargo fmt --check
+cargo test -p review-model
 cargo clippy --workspace --all-targets -- -D warnings
 cargo nextest run --workspace
 cargo xtask layers
