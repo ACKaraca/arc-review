@@ -12,6 +12,44 @@ pub const REVIEW_DOCUMENT_TYPE: &str = "arc_review.review_document";
 /// Registered type key for a model source.
 pub const MODEL_SOURCE_TYPE: &str = "arc_review.model_source";
 
+/// The field indices of the model source type, in declared order.
+pub mod source_field {
+    /// The user-facing source name.
+    pub const DISPLAY_NAME: usize = 0;
+    /// The external location record.
+    pub const SOURCE_REFERENCE: usize = 1;
+    /// The content hash, 64 lowercase hexadecimal characters.
+    pub const CONTENT_HASH: usize = 2;
+    /// The unit the source declares, when it declares one.
+    pub const DECLARED_UNIT: usize = 3;
+    /// The unit used when the source declares none.
+    pub const ASSUMED_UNIT: usize = 4;
+    /// The review-side unit override, when one is set.
+    pub const UNIT_OVERRIDE: usize = 5;
+    /// Whether the source is loaded and shown.
+    pub const ENABLED: usize = 6;
+    /// The scene cache key, once conversion has produced a cache.
+    pub const SCENE_CACHE_KEY: usize = 7;
+    /// The review-side placement record.
+    pub const PLACEMENT: usize = 8;
+}
+
+/// The field indices of the review document type, in declared order.
+pub mod document_field {
+    /// The document title.
+    pub const TITLE: usize = 0;
+    /// The linked or packaged storage mode.
+    pub const MODE: usize = 1;
+    /// The ordered model source references.
+    pub const MODEL_SOURCES: usize = 2;
+    /// The project base point.
+    pub const PROJECT_BASE_POINT: usize = 3;
+    /// The coordinate reference system identifier, when known.
+    pub const PROJECT_CRS: usize = 4;
+    /// The unit federation coordinates are shown in.
+    pub const DISPLAY_UNIT: usize = 5;
+}
+
 const MODEL_SOURCE_INVALID: ErrorCode = ErrorCode {
     code: "arc_review.model_source.invalid",
     category: Category::InvalidInput,
@@ -75,9 +113,7 @@ fn model_source_decl() -> Result<TypeDecl> {
         TypeKey::new(MODEL_SOURCE_TYPE)?,
         Schema::new(SchemaVersion::new(1, 0), fields),
     );
-    declaration
-        .validators
-        .push(validate_model_source_fields);
+    declaration.validators.push(validate_model_source_fields);
     Ok(declaration)
 }
 
@@ -131,7 +167,8 @@ fn length_unit_type() -> ValueType {
 /// The registered type runs this at transaction commit. Loaders should also call it when
 /// accepting stored source records.
 pub fn validate_model_source_fields(values: &[Option<Value>]) -> Vec<Finding> {
-    if let Some(hash) = values.get(2).and_then(value) {
+    use source_field as field;
+    if let Some(hash) = values.get(field::CONTENT_HASH).and_then(value) {
         let valid_hash = match hash {
             Value::String(hash) => {
                 hash.len() == 64
@@ -142,21 +179,28 @@ pub fn validate_model_source_fields(values: &[Option<Value>]) -> Vec<Finding> {
             _ => false,
         };
         if !valid_hash {
-            return invalid_model_source("content_hash must be 64 lowercase hexadecimal characters");
+            return invalid_model_source(
+                "content_hash must be 64 lowercase hexadecimal characters",
+            );
         }
     }
 
-    let Some(Value::Record(reference)) = values.get(1).and_then(Option::as_ref) else {
+    let Some(Value::Record(reference)) =
+        values.get(field::SOURCE_REFERENCE).and_then(Option::as_ref)
+    else {
         return invalid_model_source("source_reference is not a record");
     };
     if reference.len() != 5 {
         return invalid_model_source("source_reference has an invalid shape");
     }
 
-    let kind = reference.get(0).and_then(value).and_then(|value| match value {
-        Value::Enum(kind) => Some(*kind),
-        _ => None,
-    });
+    let kind = reference
+        .first()
+        .and_then(value)
+        .and_then(|value| match value {
+            Value::Enum(kind) => Some(*kind),
+            _ => None,
+        });
     let path = reference.get(1).and_then(value).and_then(non_empty_string);
     let hub_fields = [2, 3, 4].map(|index| {
         reference
@@ -173,7 +217,8 @@ pub fn validate_model_source_fields(values: &[Option<Value>]) -> Vec<Finding> {
         return invalid_model_source("source_reference fields do not match its kind");
     }
 
-    let Some(Value::Record(placement)) = values.get(8).and_then(Option::as_ref) else {
+    let Some(Value::Record(placement)) = values.get(field::PLACEMENT).and_then(Option::as_ref)
+    else {
         return invalid_model_source("placement is not a record");
     };
     let Some(Value::Record(rotation)) = placement.get(1).and_then(value) else {
