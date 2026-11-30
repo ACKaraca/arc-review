@@ -42,3 +42,7 @@ an ADR and marked closed here.
 | OQ-34 | Which calendar types, constraints and link types of MSPDI and P6 does critical path calculation support, and how do results differ from the scheduling tool's when it uses rules outside that set? | RV-SEQ-028, RV-SEQ-029 | A calculation specification with schedule corpus comparisons. |
 | OQ-35 | How are effective dates, regions and superseded entries resolved when several unit-rate databases are used in one estimate? | RV-COST-015, RV-COST-017 | A resolution rule table tested with estimators. |
 | OQ-36 | What task-success threshold must each assistance capability meet before the panel offers it, and which evidence must a root-cause group show before a coordinator accepts it? | RV-ASSIST-001 to RV-ASSIST-015 | Thresholds recorded with the assistance task suite after its first live runs on the coordination fixtures |
+
+OQ-01 carries draft decision material in [ADR 0009](../adr/0009-merge-semantics.md): the matching
+stages, the duplicate policy, the combination of partial models of one source and the test cases. The
+question closes when the record is accepted.
