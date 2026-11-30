@@ -1,0 +1,21 @@
+[package]
+name = "review-commands"
+description = "The command registry of Arc Review: document and model-source commands for the review federation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+arc-base = { workspace = true }
+arc-command = { workspace = true }
+arc-doc = { workspace = true }
+review-model = { path = "../review-model" }
+blake3 = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
